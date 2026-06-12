@@ -1,0 +1,1423 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mario Runner - Day & Night Edition</title>
+    <!-- Tailwind CSS para diseño moderno y centrado -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fuente retro estilo NES de Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Press Start 2P', monospace;
+            image-rendering: pixelated;
+        }
+        /* Clases personalizadas de animación retro */
+        .pixel-shadow {
+            box-shadow: 4px 4px 0px #000;
+        }
+        .pixel-btn-red {
+            background-color: #E41212;
+            border: 4px solid #000;
+            box-shadow: 0 4px 0 #9c0c0c;
+        }
+        .pixel-btn-red:active {
+            transform: translateY(4px);
+            box-shadow: 0 0px 0 #9c0c0c;
+        }
+        .pixel-btn-blue {
+            background-color: #0020C2;
+            border: 4px solid #000;
+            box-shadow: 0 4px 0 #00106a;
+        }
+        .pixel-btn-blue:active {
+            transform: translateY(4px);
+            box-shadow: 0 0px 0 #00106a;
+        }
+        /* Animación de parpadeo y aumento para la puntuación */
+        @keyframes rapid-blink {
+            0%, 100% { opacity: 1; color: #FCD800; transform: scale(1); }
+            50% { opacity: 0.3; color: #E41212; transform: scale(1.1); }
+        }
+        .score-blink {
+            display: inline-block;
+            animation: rapid-blink 0.2s ease-in-out infinite;
+        }
+        /* Animación para el banner de cambio de Mundo */
+        @keyframes banner-fade {
+            0% { transform: scale(0.5); opacity: 0; }
+            15% { transform: scale(1); opacity: 1; }
+            85% { transform: scale(1); opacity: 1; }
+            100% { transform: scale(0.8); opacity: 0; }
+        }
+        .world-banner {
+            animation: banner-fade 2.5s ease-out forwards;
+        }
+        /* Estilo general del contenedor del juego */
+        #gameCanvas {
+            border: 6px solid #000;
+            background-color: #5C94FC; /* Base diurna */
+        }
+    </style>
+</head>
+<body class="bg-[#151515] text-white flex flex-col items-center justify-center min-h-screen p-4 overflow-x-hidden select-none">
+
+    <div class="w-full max-w-2xl mb-2 text-center">
+        <h1 class="text-xl md:text-2xl text-red-500 mb-1 drop-shadow-md tracking-wider">MARIO RUNNER</h1>
+        <p class="text-[9px] md:text-[11px] text-yellow-400 animate-pulse">¡USA EL DOBLE SALTO PARA SUBIR A LAS PLATAFORMAS!</p>
+    </div>
+
+    <!-- Contenedor del Juego -->
+    <div class="relative w-full max-w-2xl bg-black rounded-lg p-2 pixel-shadow">
+        
+        <!-- Marcador superior NES Style -->
+        <div class="absolute top-4 left-4 right-4 flex justify-between text-[11px] md:text-[14px] z-10 pointer-events-none drop-shadow-[2px_2px_0px_rgba(0,0,0,1)]">
+            <div class="flex items-center gap-2 md:gap-3">
+                <!-- Caja de Perfil del Jugador con tu nueva imagen -->
+                <div class="w-8 h-8 md:w-11 md:h-11 bg-gray-800 border-2 border-white rounded overflow-hidden shadow-[2px_2px_0px_rgba(0,0,0,1)] flex-shrink-0">
+                    <img src="https://i.postimg.cc/t4zykFRB/image0.jpg" alt="Perfil de Xabi" class="w-full h-full object-cover">
+                </div>
+                <div class="flex flex-col justify-center">
+                    <p class="text-[10px] md:text-xs text-green-400 font-bold mb-1 tracking-wider">XABI</p>
+                    <p id="livesLabel" class="text-white text-[9px] md:text-[11px]">LIVES: x3</p>
+                    <p id="worldIndicator" class="text-[8px] md:text-[9px] text-gray-400">MUNDO 1-1</p>
+                </div>
+            </div>
+            <!-- Marcador de récord histórico en la parte superior central -->
+            <div class="text-center hidden md:block">
+                <p class="text-[9px] text-gray-400">HI-SCORE</p>
+                <p id="highScoreLabel" class="text-yellow-400">000000</p>
+            </div>
+            <div class="text-right flex flex-col items-end pointer-events-auto">
+                <p class="text-white">SCORE: <span id="scoreLabel" class="text-yellow-300">000000</span></p>
+                
+                <!-- Botón de Pausa inspirado en el mockup del usuario -->
+                <button id="pauseButton" class="mt-2 bg-black/80 hover:bg-black border-2 border-white rounded px-2.5 py-1 text-[10px] text-white flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform">
+                    <span class="text-yellow-400 font-bold">||</span> PAUSE
+                </button>
+            </div>
+        </div>
+
+        <!-- Banner Gigante flotante de cambio de Mundo -->
+        <div id="worldChangeBanner" class="absolute inset-x-0 top-1/3 flex justify-center items-center z-10 pointer-events-none hidden">
+            <div class="bg-black/90 border-4 border-yellow-400 p-4 text-center max-w-sm world-banner">
+                <p class="text-[9px] text-yellow-400 mb-2">¡MUNDO COMPLETADO!</p>
+                <h3 id="worldBannerName" class="text-xs md:text-sm text-white tracking-widest leading-relaxed">REINO CHAMPIÑÓN</h3>
+            </div>
+        </div>
+
+        <!-- Pantalla de Bienvenida / Game Over Overlay -->
+        <div id="gameOverlay" class="absolute inset-2 bg-black/80 flex flex-col items-center justify-center z-20 text-center p-6 rounded">
+            <h2 id="overlayTitle" class="text-xl md:text-2xl text-red-500 mb-4 font-bold">START GAME</h2>
+            <p id="overlayInstructions" class="text-[10px] md:text-xs text-gray-300 mb-6 leading-relaxed max-w-md">
+                🟢 CONCHA VERDE (Suelo): <span class="text-green-400">Salta</span><br>
+                🔴 CONCHA ROJA (Fácil): <span class="text-red-400">Salta o Agáchate</span><br>
+                🔵 CONCHA AZUL PINCHOS (Plataforma): <span class="text-cyan-400">Agáchate o Doble Salto</span><br>
+                🧱 PLATAFORMAS FLOTANTES: <span class="text-yellow-300">Sube con Doble Salto</span>
+            </p>
+            <button id="startButton" class="pixel-btn-red text-white font-bold py-3 px-8 text-sm md:text-base rounded-none cursor-pointer">
+                ¡JUGAR!
+            </button>
+        </div>
+
+        <!-- Canvas Principal -->
+        <canvas id="gameCanvas" width="800" height="400" class="w-full h-auto block rounded"></canvas>
+
+        <!-- Controles Móviles Táctiles Virtuales -->
+        <div class="flex justify-between mt-4 gap-4 px-2 select-none md:hidden">
+            <button id="touchJumpBtn" class="flex-1 pixel-btn-red text-white py-4 text-xs font-bold active:scale-95 transition-all">
+                SALTAR (▲)
+            </button>
+            <button id="touchDuckBtn" class="flex-1 pixel-btn-blue text-white py-4 text-xs font-bold active:scale-95 transition-all">
+                AGACHARSE (▼)
+            </button>
+        </div>
+    </div>
+
+    <!-- Instrucciones de teclado para escritorio -->
+    <div class="hidden md:flex justify-center gap-6 mt-4 text-[10px] text-gray-400 max-w-2xl text-center">
+        <div><kbd class="bg-gray-800 text-white px-1.5 py-1 rounded">FLECHA ARRIBA</kbd> o <kbd class="bg-gray-800 text-white px-1.5 py-1 rounded">ESPACIO</kbd> : Saltar</div>
+        <div><kbd class="bg-gray-800 text-white px-1.5 py-1 rounded">FLECHA ABAJO</kbd> o <kbd class="bg-gray-800 text-white px-1.5 py-1 rounded">S</kbd> : Agacharse</div>
+        <div><kbd class="bg-gray-800 text-white px-1.5 py-1 rounded">P</kbd> : Pausar Juego</div>
+    </div>
+
+    <script>
+        /* --- CARGAR IMAGEN DE PERSONAJE PERSONALIZADO --- */
+        const marioImg = new Image();
+        let marioImgLoaded = false;
+        marioImg.onload = () => {
+            marioImgLoaded = true;
+        };
+        marioImg.onerror = () => {
+            marioImgLoaded = false; // Fallback al sprite pixel art en caso de error
+        };
+        // Referencia exacta al archivo subido por el usuario
+        marioImg.src = "Super-mario-odyssey_hr67-removebg-preview.png";
+
+        /* --- PALETAS DE COLOR PIXEL ART --- */
+        const C = {
+            _ : 'transparent',
+            R : '#E41212', // Rojo Mario / Concha Roja
+            G : '#00A21E', // Verde Hierba / Concha Verde
+            B : '#0020C2', // Azul Peto / Concha Azul
+            S : '#FCD1A1', // Piel
+            W : '#FFFFFF', // Blanco
+            D : '#6B3C00', // Marrón oscuro
+            Y : '#FCD800', // Amarillo
+            K : '#000000', // Negro
+            C : '#00E8D8'  // Celeste brillo
+        };
+
+        /* --- SPRITES PIXEL ART (Matrices de 16x16) --- */
+        const MARIO_RUN1 = [
+            "....RRRRR.......",
+            "....RRRRRRRRR...",
+            "....DDDSSDS.....",
+            "...DSDSSSDSS....",
+            "...DSDDDSSSDSD..",
+            "...DSDSSSDDDD...",
+            "....DSSSSSS.....",
+            ".....RRBRR......",
+            "....RRRBRRBRR...",
+            "...RRRRBBBBRRR..",
+            "...WWRBBYBBRWW..",
+            "...WWBBBBBBBBWW.",
+            "....BBBBBBBB....",
+            "....BBB..BBB....",
+            "...DDD....DDD...",
+            "..DDDD....DDDD.."
+        ];
+
+        const MARIO_RUN2 = [
+            "....RRRRR.......",
+            "....RRRRRRRRR...",
+            "....DDDSSDS.....",
+            "...DSDSSSDSS....",
+            "...DSDDDSSSDSD..",
+            "...DSDSSSDDDD...",
+            "....DSSSSSS.....",
+            ".....RRBRR......",
+            "....RRRBRRBRR...",
+            "...RRRRBBBBRRR..",
+            "...WWRBBYBBRWW..",
+            "...WWBBBBBBBBWW.",
+            "....BBBBBBBB....",
+            "....BBBB.BBBB...",
+            "....DDD...DDD...",
+            "....DD.....DD..."
+        ];
+
+        const MARIO_JUMP = [
+            ".....RRRRR......",
+            "....RRRRRRRRR...",
+            "....DDDSSDS.....",
+            "...DSDSSSDSS....",
+            "...DSDDDSSSDSD..",
+            "...DSDSSSDDDD...",
+            "....DSSSSSS.....",
+            ".....RRBRR......",
+            "....RRRRBBBBR...",
+            "...WWRRRBBBRRW..",
+            "..WWWBBBYBBBWWW.",
+            "..WW.BBBBBBBB.W.",
+            ".....BBBBBBBB...",
+            "....DDDD..DDDD..",
+            "...DDD......DDD.",
+            "..DD..........DD"
+        ];
+
+        const MARIO_DUCK = [
+            "................",
+            "................",
+            "................",
+            "................",
+            ".....RRRRR......",
+            ".....RRRRRRRR...",
+            ".....DDDSSDS....",
+            "....DSDSSSDSS...",
+            "....DSDDDSSSDS..",
+            "....DSSSSSSSD...",
+            ".....RRRBRR.....",
+            "....RRRBBBBRR...",
+            "....WWBBYBBRWW..",
+            ".....BBBBBBBB...",
+            "....DDDD..DDDD..",
+            "....DDDD..DDDD.."
+        ];
+
+        const SHELL_GREEN = [
+            ".....GGGGGG.....",
+            "...GGGGGGGGGG...",
+            "..GGWKKWGKGGGG..",
+            ".GGWKKKKWGGGGGG.",
+            ".GGWKKKKWGGKGGG.",
+            "GGGGWKKWGKKKKGGG",
+            "GGGGGGGGKKKKKGGG",
+            "GGGGGGGGGGKGGGGG",
+            "GGGGGGGGGGGGGGGG",
+            "GGGWGGGWGGGWGGGG",
+            ".GGWGGWGGWGGWGG.",
+            ".GGWGGWGGWGGWGG.",
+            "..WWWWWWWWWWWW..",
+            "...KKKKKKKKKK...",
+            "................",
+            "................"
+        ];
+
+        const SHELL_RED = [
+            ".....RRRRRR.....",
+            "...RRRRRRRRRR...",
+            "..RRWKKWRKRRRR..",
+            ".RRWKKKKWRRRRRR.",
+            ".RRWKKKKWRRKRRE.",
+            "RRRRWKKWRKKKKRRR",
+            "RRRRRRRRKKKKKRRR",
+            "RRRRRRRRRRKRRRRR",
+            "RRRRRRRRRRRRRRRR",
+            "RRRWRRRWRRRWRRRR",
+            ".RRWRRWRRWRRWRR.",
+            ".RRWRRWRRWRRWRR.",
+            "..WWWWWWWWWWWW..",
+            "...KKKKKKKKKK...",
+            "................",
+            "................"
+        ];
+
+        const SHELL_BLUE = [
+            "......W..W......",
+            ".....WKWKWW.....",
+            "....WBBWWBBW....",
+            "...WBBBBBBBBW...",
+            "..WBBKKWKBKBBW..",
+            ".WBBWKKKKWBBBBW.",
+            "WBBBWWKKWWBBBBBW",
+            "WBBBBBBBBBBBBBBW",
+            "WBBBBBBBBBBBBBBW",
+            "WBBWBBWBBWBBWBBW",
+            ".WBWWBWWBWWBWWB.",
+            ".WBWWBWWBWWBWWB.",
+            "..WWWWWWWWWWWW..",
+            "...KKKKKKKKKK...",
+            "................",
+            "................"
+        ];
+
+        const BLOCK_QUEST = [
+            "KKKKKKKKKKKKKKKK",
+            "KYYYYYYYYYYYYYYK",
+            "KYDDDDDDDDDDDDYK",
+            "KYDYYYYYYYYYYDYK",
+            "KYDYKKKKKKKKKDYK",
+            "KYDYKYYYYYKKKDYK",
+            "KYDYKYKKKKYKKDYK",
+            "KYDYKKKKKYKKKDYK",
+            "KYDYKKKKKYKKKDYK",
+            "KYDYKKKKKKKKKDYK",
+            "KYDYKKKKKYKKKDYK",
+            "KYDYKKKKKYKKKDYK",
+            "KYDYYYYYYYYYYDYK",
+            "KYDDDDDDDDDDDDYK",
+            "KYYYYYYYYYYYYYYK",
+            "KKKKKKKKKKKKKKKK"
+        ];
+
+        const BLOCK_BRICK = [
+            "KKKKKKKKKKKKKKKK",
+            "KDDDDDDDKDDDDDDDK",
+            "KRRRRRRRKRRRRRRRK",
+            "KKKKKKKKKKKKKKKK",
+            "DDDKDDDDDDDKDDDD",
+            "RRRKRRRRRRRKRRRR",
+            "KKKKKKKKKKKKKKKK",
+            "KDDDDDDDKDDDDDDDK",
+            "KRRRRRRRKRRRRRRRK",
+            "KKKKKKKKKKKKKKKK",
+            "DDDKDDDDDDDKDDDD",
+            "RRRKRRRRRRRKRRRR",
+            "KKKKKKKKKKKKKKKK",
+            "KDDDDDDDKDDDDDDDK",
+            "KRRRRRRRKRRRRRRRK",
+            "KKKKKKKKKKKKKKKK"
+        ];
+
+        // Sprite del potenciador Champiñón Rojo (Super Mushroom) para decorar bloques
+        const MUSHROOM_SPRITE = [
+            "....KKKKKKKK....",
+            "...KRRRRRRRRK...",
+            "..KRRWWRWRRRRK..",
+            ".KRRWWWWRWRRRRK.",
+            ".KRRWWRWRRRRRRK.",
+            "KRRRRRRRRRRRRRRK",
+            "KRRRRRRRRRRRRRRK",
+            "KKKKKKKKKKKKKKKK",
+            "...KSWWSWWSK....",
+            "...KSWWSWWSK....",
+            "...KSSSSSSSK....",
+            "...KSSSSSSSK....",
+            "....KKKKKKK.....",
+            "................",
+            "................",
+            "................"
+        ];
+
+        /* --- SISTEMA DE SONIDO (Web Audio API Synthesizer) --- */
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        function playJumpSound() {
+            if (!audioCtx) return;
+            let osc = audioCtx.createOscillator();
+            let gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(600, audioCtx.currentTime + 0.15);
+            gain.gain.setValueAtTime(0.10, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.15);
+        }
+
+        function playCoinSound() {
+            if (!audioCtx) return;
+            let osc = audioCtx.createOscillator();
+            let gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.type = 'sine';
+            let t = audioCtx.currentTime;
+            osc.frequency.setValueAtTime(980, t);
+            osc.frequency.setValueAtTime(1318, t + 0.08);
+            gain.gain.setValueAtTime(0.06, t);
+            gain.gain.exponentialRampToValueAtTime(0.01, t + 0.35);
+            osc.start();
+            osc.stop(t + 0.35);
+        }
+
+        function playHurtSound() {
+            if (!audioCtx) return;
+            let osc = audioCtx.createOscillator();
+            let gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(180, audioCtx.currentTime);
+            osc.frequency.linearRampToValueAtTime(40, audioCtx.currentTime + 0.3);
+            gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.3);
+        }
+
+        function playSpeedUpSound() {
+            if (!audioCtx) return;
+            let osc = audioCtx.createOscillator();
+            let gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.type = 'triangle';
+            let t = audioCtx.currentTime;
+            osc.frequency.setValueAtTime(330, t);
+            osc.frequency.setValueAtTime(440, t + 0.08);
+            osc.frequency.setValueAtTime(554, t + 0.16);
+            osc.frequency.setValueAtTime(660, t + 0.24);
+            gain.gain.setValueAtTime(0.12, t);
+            gain.gain.exponentialRampToValueAtTime(0.01, t + 0.4);
+            osc.start();
+            osc.stop(t + 0.4);
+        }
+
+        function playWorldChangeSound() {
+            if (!audioCtx) return;
+            let osc = audioCtx.createOscillator();
+            let gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.type = 'square';
+            let t = audioCtx.currentTime;
+            // Fanfarria feliz corta estilo Mario
+            osc.frequency.setValueAtTime(523.25, t); // Do5
+            osc.frequency.setValueAtTime(659.25, t + 0.08); // Mi5
+            osc.frequency.setValueAtTime(783.99, t + 0.16); // Sol5
+            osc.frequency.setValueAtTime(1046.50, t + 0.24); // Do6
+            osc.frequency.setValueAtTime(783.99, t + 0.36); // Sol5
+            osc.frequency.setValueAtTime(1046.50, t + 0.44); // Do6
+            gain.gain.setValueAtTime(0.10, t);
+            gain.gain.exponentialRampToValueAtTime(0.01, t + 0.7);
+            osc.start();
+            osc.stop(t + 0.72);
+        }
+
+        /* --- CONSTANTES Y VARIABLES DE CONFIGURACIÓN --- */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const scale = 2.5;
+        const spriteSize = 16;
+        const marioSize = spriteSize * scale;
+
+        let gameRunning = false;
+        let gameOver = false;
+        let isPaused = false;
+        
+        let score = 0;
+        let lives = 3;
+        let invincibilityFrames = 0;
+        
+        let lastMilestone = 0; 
+        let currentWorldId = 0; // 0: Clásico, 1: Champiñón, 2: Tuberías, 3: Castillo de Peach
+
+        let highScore = localStorage.getItem('marioRunner_highscore') || 0;
+        document.getElementById('highScoreLabel').innerText = String(highScore).padStart(6, '0');
+
+        const groundY = 320;
+        const gravity = 0.6;
+
+        const mario = {
+            x: 120,
+            y: groundY - marioSize,
+            vy: 0,
+            width: marioSize,
+            height: marioSize,
+            isJumping: false,
+            isDoubleJumping: false,
+            isDucking: false,
+            onPlatform: null, // Puntero al bloque en el que está parado
+            runFrame: 0,
+            frameTimer: 0,
+            dustParticles: []
+        };
+
+        let obstacles = [];
+        let platforms = []; // Array para bloques flotantes
+        let obstacleTimer = 0;
+        let platformTimer = 0;
+        let baseSpeed = 5.2;
+        let speedMultiplier = 1;
+
+        // Elementos decorativos procedimentales de Fondo (Para evitar repentinos wipes)
+        let backgroundObjects = [];
+        let clouds = [
+            { x: 100, y: 70, size: 1.5, speed: 0.2 },
+            { x: 450, y: 100, size: 2, speed: 0.15 },
+            { x: 700, y: 60, size: 1.2, speed: 0.25 }
+        ];
+
+        let stars = [];
+        for (let i = 0; i < 20; i++) {
+            stars.push({
+                x: Math.random() * 800,
+                y: Math.random() * 200,
+                size: Math.random() * 2 + 1,
+                blinkTimer: Math.random() * 100
+            });
+        }
+
+        let coinEffects = [];
+
+        // Inicializar decoración inicial del Mundo Clásico
+        function initBackgrounds() {
+            backgroundObjects = [
+                { x: 80, y: groundY, width: 140, height: 120, type: 'mountain', speed: 0.3 },
+                { x: 420, y: groundY, width: 180, height: 140, type: 'mountain', speed: 0.3 },
+                { x: 750, y: groundY, width: 120, height: 100, type: 'mountain', speed: 0.3 }
+            ];
+            platforms = [];
+        }
+        initBackgrounds();
+
+        /* --- CONTROLADORES DE ENTRADA --- */
+        const keys = {};
+
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if (e.code === 'ArrowUp' || e.code === 'Space') {
+                e.preventDefault();
+                triggerJump();
+            }
+            if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+                e.preventDefault();
+                triggerDuck(true);
+            }
+            if (e.code === 'KeyP') {
+                e.preventDefault();
+                togglePause();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+            if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+                triggerDuck(false);
+            }
+        });
+
+        const touchJumpBtn = document.getElementById('touchJumpBtn');
+        const touchDuckBtn = document.getElementById('touchDuckBtn');
+
+        touchJumpBtn.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            triggerJump();
+        });
+        touchDuckBtn.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            triggerDuck(true);
+        });
+        touchDuckBtn.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            triggerDuck(false);
+        });
+
+        document.getElementById('pauseButton').addEventListener('click', (e) => {
+            e.stopPropagation();
+            togglePause();
+        });
+
+        function togglePause() {
+            if (!gameRunning || gameOver) return;
+            initAudio();
+            isPaused = !isPaused;
+            const pBtn = document.getElementById('pauseButton');
+            pBtn.innerHTML = isPaused ? `<span class="text-green-400 font-bold">▶</span> RESUME` : `<span class="text-yellow-400 font-bold">||</span> PAUSE`;
+        }
+
+        function triggerJump() {
+            if (!gameRunning || gameOver || isPaused) return;
+            initAudio();
+            
+            if (mario.onPlatform) {
+                // Saltar desde la plataforma ("Para bajar que solo tenga que saltar")
+                mario.vy = -12;
+                mario.isJumping = true;
+                mario.onPlatform = null; // Se despega y se vuelve flotante
+                mario.isDoubleJumping = false; // Permitir doble salto en el aire
+                playJumpSound();
+                createDust(mario.x + mario.width / 2, mario.y + mario.height);
+            } else if (!mario.isJumping) {
+                // Primer Salto desde el suelo
+                mario.vy = -12;
+                mario.isJumping = true;
+                playJumpSound();
+                createDust(mario.x + mario.width / 2, groundY);
+            } else if (!mario.isDoubleJumping) {
+                // Doble Salto ("Para mantenerse en el bloque o subir a él")
+                mario.vy = -10;
+                mario.isDoubleJumping = true;
+                playJumpSound();
+                createDust(mario.x + mario.width / 2, mario.y + mario.height);
+            }
+        }
+
+        function triggerDuck(ducking) {
+            if (!gameRunning || gameOver || isPaused) return;
+            mario.isDucking = ducking;
+            mario.height = ducking ? marioSize / 1.6 : marioSize;
+            
+            // Si está agachado en una plataforma, fijar pies a la plataforma
+            if (mario.onPlatform) {
+                mario.y = mario.onPlatform.y - mario.height;
+            }
+        }
+
+        function createDust(x, y) {
+            for (let i = 0; i < 5; i++) {
+                mario.dustParticles.push({
+                    x: x,
+                    y: y - Math.random() * 10,
+                    vx: (Math.random() - 0.5) * 4 - 2,
+                    vy: (Math.random() - 1) * 2,
+                    size: Math.random() * 4 + 2,
+                    alpha: 1
+                });
+            }
+        }
+
+        function createCoinSparkle(x, y) {
+            for (let i = 0; i < 8; i++) {
+                coinEffects.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 6,
+                    vy: (Math.random() - 0.5) * 6 - 3,
+                    size: 4,
+                    color: i % 2 === 0 ? '#FCD800' : '#FFFFFF',
+                    life: 20
+                });
+            }
+        }
+
+        /* --- PROCEDIMIENTO DE RENDERIZACIÓN DE SPRITES --- */
+        function drawPixelSprite(sprite, px, py, flipX = false, customScale = scale) {
+            const size = spriteSize;
+            for (let r = 0; r < size; r++) {
+                for (let c = 0; c < size; c++) {
+                    const char = sprite[r][c];
+                    if (char === '.' || !C[char]) continue;
+                    ctx.fillStyle = C[char];
+                    const colIndex = flipX ? (size - 1 - c) : c;
+                    ctx.fillRect(
+                        Math.round(px + colIndex * customScale), 
+                        Math.round(py + r * customScale), 
+                        Math.ceil(customScale), 
+                        Math.ceil(customScale)
+                    );
+                }
+            }
+        }
+
+        /* --- GENERACIÓN FLUIDA DE DECORACIÓN POR MUNDO --- */
+        function spawnBackgroundDecoration() {
+            const worldTypes = ['mountain', 'mushroom', 'pipe', 'castle'];
+            const activeType = worldTypes[currentWorldId];
+            
+            let objWidth = 120;
+            let objHeight = 100;
+
+            if (activeType === 'mushroom') {
+                objWidth = 60 + Math.random() * 40;
+                objHeight = 110 + Math.random() * 50;
+            } else if (activeType === 'pipe') {
+                objWidth = 50 + Math.random() * 20;
+                objHeight = 60 + Math.random() * 70;
+            } else if (activeType === 'castle') {
+                objWidth = 140;
+                objHeight = 150;
+            } else { // mountain
+                objWidth = 120 + Math.random() * 80;
+                objHeight = 100 + Math.random() * 60;
+            }
+
+            backgroundObjects.push({
+                x: canvas.width + 100,
+                y: groundY,
+                width: objWidth,
+                height: objHeight,
+                type: activeType,
+                speed: 0.3
+            });
+        }
+
+        /* --- SPAWN DE OBSTÁCULOS (CONCHAS EN 3 ALTURAS) --- */
+        function spawnObstacle() {
+            if (isPaused) return;
+            const rand = Math.random();
+            let type = 'green';
+
+            if (score > 100) {
+                if (rand > 0.55) type = 'red'; 
+                if (rand > 0.82) type = 'blue'; 
+            } else if (score > 40) {
+                if (rand > 0.65) type = 'red';
+            }
+
+            let yPos = groundY - marioSize; // Concha Verde: Suelo (280px)
+            
+            if (type === 'red') {
+                // Concha Roja: Flotante media-baja (Salta o agáchate libremente) (254px)
+                yPos = groundY - marioSize - 26;
+            } else if (type === 'blue') {
+                // Concha Azul: Altura crítica calibrada a la plataforma flotante (160px)
+                // Esto fuerza a que si Mario está sobre el bloque, deba agacharse o hacer doble salto.
+                yPos = 160;
+            }
+
+            // Evitar spawnear un obstáculo exactamente encima si ya hay una plataforma recién generada
+            obstacles.push({
+                x: canvas.width + 50,
+                y: yPos,
+                width: marioSize,
+                height: marioSize,
+                type: type,
+                passed: false
+            });
+        }
+
+        /* --- SPAWN DE PLATAFORMAS FLOTANTES --- */
+        function spawnPlatform() {
+            if (isPaused) return;
+            // Spawnear plataformas a altura de 190 píxeles.
+            // Requiere Doble Salto para subir desde el suelo.
+            // 50% de probabilidad de tener un Champiñón flotando encima del bloque central (índice 2)
+            platforms.push({
+                x: canvas.width + 100,
+                y: 190,
+                width: 160, // 5 bloques de ladrillos (32px cada uno)
+                height: 32,
+                powerupIndex: Math.random() < 0.5 ? 2 : -1 
+            });
+        }
+
+        /* --- LÓGICA DE ACTUALIZACIÓN (UPDATE) --- */
+        function update() {
+            if (gameOver || !gameRunning || isPaused) return;
+
+            // Incremento pasivo de puntuación
+            score += 0.05;
+            const displayScore = Math.floor(score);
+            document.getElementById('scoreLabel').innerText = String(displayScore).padStart(6, '0');
+
+            // 1. Control de múltiplos de 100 (Parpadeo y Velocidad progresiva moderada)
+            const currentMilestone = Math.floor(displayScore / 100);
+            if (currentMilestone > lastMilestone) {
+                lastMilestone = currentMilestone;
+                const scoreLabel = document.getElementById('scoreLabel');
+                scoreLabel.classList.add('score-blink');
+                playSpeedUpSound();
+                setTimeout(() => scoreLabel.classList.remove('score-blink'), 2000);
+            }
+
+            // Escalado de velocidad suave (10% por hito de 100pts)
+            speedMultiplier = 1 + (currentMilestone * 0.10);
+            const currentSpeed = baseSpeed * speedMultiplier;
+
+            // 2. Control de Mundos de Mario (Cada 1000 puntos)
+            const calculatedWorldId = Math.floor(displayScore / 1000) % 4;
+            if (calculatedWorldId !== currentWorldId) {
+                currentWorldId = calculatedWorldId;
+                
+                // Actualizar interfaz superior
+                const worldNames = ["MUNDO 1-1", "BOSQUE SETA", "VALLE TUBERÍA", "CASTILLO PEACH"];
+                const bannerNames = ["MUNDO 1-1: COLINAS CLÁSICAS", "MUNDO 1-2: BOSQUE DE CHAMPIS", "MUNDO 1-3: VALLE DE TUBERÍAS", "MUNDO 1-4: EL CASTILLO DE PEACH"];
+                document.getElementById('worldIndicator').innerText = worldNames[currentWorldId];
+                
+                // Mostrar banner de cambio
+                const banner = document.getElementById('worldChangeBanner');
+                document.getElementById('worldBannerName').innerText = bannerNames[currentWorldId];
+                banner.classList.remove('hidden');
+                
+                // Forzar repintado quitando y poniendo clase
+                banner.style.animation = 'none';
+                banner.offsetHeight; 
+                banner.style.animation = null;
+
+                playWorldChangeSound();
+
+                setTimeout(() => {
+                    banner.classList.add('hidden');
+                }, 2500);
+            }
+
+            if (invincibilityFrames > 0) {
+                invincibilityFrames--;
+            }
+
+            // --- FÍSICAS DE PLATAFORMA ---
+            if (mario.onPlatform) {
+                const plat = mario.onPlatform;
+                // Comprobar si Mario se sale de los bordes izquierdo o derecho de la plataforma
+                if (mario.x + mario.width - 8 < plat.x || mario.x + 8 > plat.x + plat.width) {
+                    mario.onPlatform = null;
+                    mario.isJumping = true; // Empieza a caer debido a la gravedad
+                } else {
+                    // Mantener posicionado sobre la plataforma
+                    mario.y = plat.y - mario.height;
+                    mario.vy = 0;
+                }
+            }
+
+            // Actualizar Mario en el aire
+            if (mario.isJumping && !mario.onPlatform) {
+                mario.vy += gravity;
+                mario.y += mario.vy;
+
+                // Si está cayendo (vy >= 0), buscar colisión con plataformas
+                if (mario.vy >= 0) {
+                    let landed = false;
+                    for (let plat of platforms) {
+                        // Comprobar si los pies de Mario se alinean con la parte superior del bloque
+                        if (mario.x + mario.width - 8 > plat.x && mario.x + 8 < plat.x + plat.width) {
+                            if (mario.y + mario.height <= plat.y + 10 && mario.y + mario.height + mario.vy >= plat.y) {
+                                mario.y = plat.y - mario.height;
+                                mario.vy = 0;
+                                mario.isJumping = false;
+                                mario.isDoubleJumping = false;
+                                mario.onPlatform = plat;
+                                landed = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    // Si no aterrizó en plataforma, buscar colisión con el suelo
+                    if (!landed) {
+                        const currentGround = groundY - mario.height;
+                        if (mario.y >= currentGround) {
+                            mario.y = currentGround;
+                            mario.vy = 0;
+                            mario.isJumping = false;
+                            mario.isDoubleJumping = false;
+                            mario.onPlatform = null;
+                        }
+                    }
+                }
+            } else if (!mario.onPlatform) {
+                mario.y = groundY - mario.height;
+            }
+
+            // Animación de correr
+            mario.frameTimer++;
+            if (mario.frameTimer > Math.max(2, 6 - Math.floor(speedMultiplier))) {
+                mario.runFrame = (mario.runFrame + 1) % 2;
+                mario.frameTimer = 0;
+            }
+
+            // Generar partículas de polvo
+            if (!mario.isJumping && !mario.isDucking && Math.random() < 0.4) {
+                mario.dustParticles.push({
+                    x: mario.x + 10,
+                    y: groundY - 2,
+                    vx: -currentSpeed * 0.5,
+                    vy: (Math.random() - 0.5) * 2,
+                    size: Math.random() * 3 + 1,
+                    alpha: 0.8
+                });
+            }
+
+            // Partículas
+            mario.dustParticles.forEach((p, idx) => {
+                p.x += p.vx; p.y += p.vy; p.alpha -= 0.04;
+                if (p.alpha <= 0) mario.dustParticles.splice(idx, 1);
+            });
+
+            coinEffects.forEach((p, idx) => {
+                p.x += p.vx; p.y += p.vy; p.life--;
+                if (p.life <= 0) coinEffects.splice(idx, 1);
+            });
+
+            // Nubes
+            clouds.forEach(cloud => {
+                cloud.x -= cloud.speed * (currentSpeed * 0.3);
+                if (cloud.x < -100) cloud.x = canvas.width + 50;
+            });
+
+            // Actualizar objetos de Fondo
+            backgroundObjects.forEach((obj, idx) => {
+                obj.x -= obj.speed * (currentSpeed * 0.3);
+                if (obj.x < -obj.width - 50) {
+                    backgroundObjects.splice(idx, 1);
+                }
+            });
+
+            // Actualizar Plataformas flotantes
+            platforms.forEach((plat, idx) => {
+                plat.x -= currentSpeed;
+                if (plat.x < -plat.width) {
+                    // Si Mario estaba en esta plataforma y se destruye, cae
+                    if (mario.onPlatform === plat) {
+                        mario.onPlatform = null;
+                        mario.isJumping = true;
+                    }
+                    platforms.splice(idx, 1);
+                }
+            });
+
+            // Generar nuevo fondo de forma ordenada
+            if (backgroundObjects.length < 5) {
+                const lastObj = backgroundObjects[backgroundObjects.length - 1];
+                if (!lastObj || lastObj.x < canvas.width - 150) {
+                    spawnBackgroundDecoration();
+                }
+            }
+
+            // Generar plataformas flotantes de forma controlada
+            platformTimer++;
+            if (platformTimer > 280) { // Cada cierto tiempo intentar spawnear una plataforma
+                if (Math.random() < 0.6) {
+                    spawnPlatform();
+                }
+                platformTimer = 0;
+            }
+
+            // Spawn de Obstáculos
+            obstacleTimer++;
+            const spawnRate = Math.max(45, 95 - Math.floor(speedMultiplier * 10));
+            if (obstacleTimer > spawnRate) {
+                spawnObstacle();
+                obstacleTimer = 0;
+            }
+
+            // Colisiones de conchas
+            obstacles.forEach((obs, idx) => {
+                obs.x -= currentSpeed;
+
+                if (obs.x < -obs.width) {
+                    obstacles.splice(idx, 1);
+                    return;
+                }
+
+                if (!obs.passed && obs.x < mario.x) {
+                    obs.passed = true;
+                    score += 15;
+                    playCoinSound();
+                    createCoinSparkle(obs.x + obs.width, obs.y);
+                }
+
+                // Colisiones con márgenes de tolerancia
+                const marginX = 8;
+                const marginY = obs.type === 'blue' ? 10 : 6; 
+
+                if (
+                    invincibilityFrames === 0 &&
+                    mario.x + marginX < obs.x + obs.width &&
+                    mario.x + mario.width - marginX > obs.x &&
+                    mario.y + marginY < obs.y + obs.height &&
+                    mario.y + mario.height > obs.y + marginY
+                ) {
+                    lives--;
+                    document.getElementById('livesLabel').innerText = `LIVES: x${lives}`;
+                    playHurtSound();
+                    
+                    if (lives <= 0) {
+                        endGame();
+                    } else {
+                        invincibilityFrames = 90;
+                        obstacles.splice(idx, 1);
+                    }
+                }
+            });
+        }
+
+        /* --- PROCEDIMIENTOS DE RENDERIZACIÓN DE DECORACIÓN --- */
+
+        // 1. Champiñones gigantes del Mundo Seta
+        function drawGiantMushroom(ctx, x, y, width, height) {
+            ctx.fillStyle = '#FCE4A0';
+            ctx.fillRect(x + width*0.35, y - height, width*0.3, height);
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(x + width*0.35, y - height, width*0.3, height);
+
+            ctx.fillStyle = '#E41212';
+            ctx.beginPath();
+            ctx.ellipse(x + width/2, y - height, width/2, height*0.35, 0, Math.PI, 0);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.beginPath();
+            ctx.arc(x + width/2, y - height - height*0.15, width*0.09, 0, Math.PI*2);
+            ctx.arc(x + width*0.25, y - height - height*0.05, width*0.07, 0, Math.PI*2);
+            ctx.arc(x + width*0.75, y - height - height*0.05, width*0.07, 0, Math.PI*2);
+            ctx.fill();
+        }
+
+        // 2. Tuberías de Mario
+        function drawWarpPipe(ctx, x, y, width, height) {
+            ctx.fillStyle = '#00A21E';
+            ctx.fillRect(x + width*0.1, y - height, width*0.8, height);
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(x + width*0.1, y - height, width*0.8, height);
+
+            ctx.fillStyle = '#80D010'; 
+            ctx.fillRect(x + width*0.15, y - height + 1, width*0.15, height - 2);
+            ctx.fillStyle = '#005005'; 
+            ctx.fillRect(x + width*0.65, y - height + 1, width*0.2, height - 2);
+
+            const rimH = 22;
+            const rimY = y - height;
+            ctx.fillStyle = '#00A21E';
+            ctx.fillRect(x, rimY, width, rimH);
+            ctx.strokeRect(x, rimY, width, rimH);
+            ctx.fillStyle = '#80D010';
+            ctx.fillRect(x + width*0.08, rimY + 1, width*0.18, rimH - 2);
+            ctx.fillStyle = '#005005';
+            ctx.fillRect(x + width*0.72, rimY + 1, width*0.2, rimH - 2);
+        }
+
+        // 3. Castillo de Peach con bandera
+        function drawPeachCastle(ctx, x, y, width, height) {
+            ctx.fillStyle = '#E5E0D8'; 
+            ctx.fillRect(x + width*0.2, y - height*0.7, width*0.6, height*0.7);
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(x + width*0.2, y - height*0.7, width*0.6, height*0.7);
+
+            ctx.fillStyle = '#E5E0D8';
+            ctx.fillRect(x, y - height*0.8, width*0.2, height*0.8);
+            ctx.strokeRect(x, y - height*0.8, width*0.2, height*0.8);
+
+            ctx.fillStyle = '#E5E0D8';
+            ctx.fillRect(x + width*0.8, y - height*0.8, width*0.2, height*0.8);
+            ctx.strokeRect(x + width*0.8, y - height*0.8, width*0.2, height*0.8);
+
+            ctx.fillStyle = '#FF527C'; 
+            ctx.beginPath();
+            ctx.moveTo(x, y - height*0.8);
+            ctx.lineTo(x + width*0.1, y - height*1.1);
+            ctx.lineTo(x + width*0.2, y - height*0.8);
+            ariaLabel = "Torre lateral";
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(x + width*0.8, y - height*0.8);
+            ctx.lineTo(x + width*0.9, y - height*1.1);
+            ctx.lineTo(x + width, y - height*0.8);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(x + width*0.25, y - height*0.7);
+            ctx.lineTo(x + width*0.5, y - height*1.15);
+            ctx.lineTo(x + width*0.75, y - height*0.7);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#6B3C00';
+            ctx.beginPath();
+            ctx.arc(x + width*0.5, y, width*0.12, Math.PI, 0, false);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(x + width*0.35, y - height*0.45, 12, 18);
+            ctx.fillRect(x + width*0.56, y - height*0.45, 12, 18);
+
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(x + width*0.5, y - height*1.15);
+            ctx.lineTo(x + width*0.5, y - height*1.32);
+            ctx.stroke();
+
+            ctx.fillStyle = '#FFD800'; 
+            ctx.beginPath();
+            ctx.moveTo(x + width*0.5, y - height*1.32);
+            ctx.lineTo(x + width*0.68, y - height*1.24);
+            ctx.lineTo(x + width*0.5, y - height*1.16);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+        }
+
+        // 4. Sol Pixelado
+        function drawSun(ctx, x, y) {
+            ctx.fillStyle = '#FFD800';
+            ctx.beginPath();
+            ctx.arc(x, y, 22, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#E41212';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            ctx.strokeStyle = '#FFD800';
+            ctx.lineWidth = 3.5;
+            const rays = 8;
+            for (let i = 0; i < rays; i++) {
+                const angle = (i * Math.PI * 2) / rays;
+                const sx = x + Math.cos(angle) * 26;
+                const sy = y + Math.sin(angle) * 26;
+                const ex = x + Math.cos(angle) * 38;
+                const ey = y + Math.sin(angle) * 38;
+                ctx.beginPath();
+                ctx.moveTo(sx, sy);
+                ctx.lineTo(ex, ey);
+                ctx.stroke();
+            }
+        }
+
+        // 5. Luna Creciente
+        function drawMoon(ctx, x, y) {
+            ctx.fillStyle = '#FFFFCC';
+            ctx.beginPath();
+            ctx.arc(x, y, 20, 0.4, Math.PI * 2 - 0.4);
+            ctx.arc(x - 9, y, 17, Math.PI * 2 - 0.7, 0.7, true);
+            ctx.closePath();
+            ctx.fill();
+            
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+        }
+
+        function lerpColor(c1, c2, factor) {
+            const r = Math.round(c1.r + factor * (c2.r - c1.r));
+            const g = Math.round(c1.g + factor * (c2.g - c1.g));
+            const b = Math.round(c1.b + factor * (c2.b - c1.b));
+            return `rgb(${r},${g},${b})`;
+        }
+
+        /* --- PROCEDIMIENTOS DE DIBUJO GENERAL (DRAW) --- */
+        function draw() {
+            // 1. CALCULO DE TRANSICIÓN PROGRESIVA DÍA Y NOCHE
+            const cycleVal = score % 1000; 
+
+            const skyColors = {
+                day: { r: 92, g: 148, b: 252 },      
+                sunset: { r: 228, g: 80, b: 40 },    
+                night: { r: 10, g: 13, b: 36 }       
+            };
+
+            let skyColorStr = '';
+            let nightness = 0; 
+
+            if (cycleVal < 350) {
+                skyColorStr = `rgb(${skyColors.day.r}, ${skyColors.day.g}, ${skyColors.day.b})`;
+                nightness = 0;
+            } else if (cycleVal >= 350 && cycleVal < 425) {
+                const factor = (cycleVal - 350) / 75;
+                skyColorStr = lerpColor(skyColors.day, skyColors.sunset, factor);
+                nightness = factor * 0.3;
+            } else if (cycleVal >= 425 && cycleVal < 500) {
+                const factor = (cycleVal - 425) / 75;
+                skyColorStr = lerpColor(skyColors.sunset, skyColors.night, factor);
+                nightness = 0.3 + factor * 0.7;
+            } else if (cycleVal >= 500 && cycleVal < 850) {
+                skyColorStr = `rgb(${skyColors.night.r}, ${skyColors.night.g}, ${skyColors.night.b})`;
+                nightness = 1;
+            } else if (cycleVal >= 850 && cycleVal < 925) {
+                const factor = (cycleVal - 850) / 75;
+                skyColorStr = lerpColor(skyColors.night, skyColors.sunset, factor);
+                nightness = 1 - factor * 0.7;
+            } else {
+                const factor = (cycleVal - 925) / 75;
+                skyColorStr = lerpColor(skyColors.sunset, skyColors.day, factor);
+                nightness = 0.3 * (1 - factor);
+            }
+
+            ctx.fillStyle = skyColorStr;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 2. Dibujar Estrellas parpadeantes
+            if (nightness > 0) {
+                stars.forEach(star => {
+                    star.blinkTimer++;
+                    if (Math.sin(star.blinkTimer / 6) > 0) {
+                        ctx.fillStyle = `rgba(255, 255, 255, ${nightness})`;
+                        ctx.fillRect(star.x, star.y, star.size, star.size);
+                    }
+                });
+            }
+
+            // 3. MOVIMIENTO CIRCULAR COORDINADO DEL SOL Y LA LUNA
+            const angle = Math.PI * (cycleVal / 1000) * 2 - Math.PI / 2;
+            const centerX = canvas.width / 2;
+            const centerY = groundY - 50;
+            const orbitRadiusX = 350;
+            const orbitRadiusY = 170;
+
+            const sunX = centerX + Math.cos(angle) * orbitRadiusX;
+            const sunY = centerY + Math.sin(angle) * orbitRadiusY;
+            const moonX = centerX + Math.cos(angle + Math.PI) * orbitRadiusX;
+            const moonY = centerY + Math.sin(angle + Math.PI) * orbitRadiusY;
+
+            if (sunY < groundY) drawSun(ctx, sunX, sunY);
+            if (moonY < groundY) drawMoon(ctx, moonX, moonY);
+
+            // 4. Dibujar Nubes
+            ctx.fillStyle = nightness > 0.5 ? '#404560' : '#FFFFFF';
+            clouds.forEach(cloud => {
+                const cx = cloud.x;
+                const cy = cloud.y;
+                const cs = cloud.size * 10;
+                ctx.beginPath();
+                ctx.arc(cx, cy, cs, 0, Math.PI * 2);
+                ctx.arc(cx + cs * 1.2, cy - cs * 0.3, cs * 1.3, 0, Math.PI * 2);
+                ctx.arc(cx + cs * 2.4, cy, cs, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // 5. Dibujar Elementos decorativos dinámicos de fondo
+            backgroundObjects.forEach(obj => {
+                if (obj.type === 'mushroom') {
+                    drawGiantMushroom(ctx, obj.x, obj.y, obj.width, obj.height);
+                } else if (obj.type === 'pipe') {
+                    drawWarpPipe(ctx, obj.x, obj.y, obj.width, obj.height);
+                } else if (obj.type === 'castle') {
+                    drawPeachCastle(ctx, obj.x, obj.y, obj.width, obj.height);
+                } else { 
+                    const h = obj.height;
+                    const startY = groundY;
+                    ctx.fillStyle = nightness > 0.6 ? '#004a11' : '#00A21E';
+                    ctx.beginPath();
+                    ctx.moveTo(obj.x, startY);
+                    ctx.lineTo(obj.x + h / 2, startY - h * 0.85);
+                    ctx.lineTo(obj.x + h, startY);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.strokeStyle = '#000000';
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+
+                    ctx.fillStyle = nightness > 0.6 ? '#002505' : '#007010';
+                    ctx.beginPath();
+                    ctx.arc(obj.x + h * 0.3, startY - h * 0.25, h * 0.08, 0, Math.PI * 2);
+                    ctx.arc(obj.x + h * 0.7, startY - h * 0.35, h * 0.09, 0, Math.PI * 2);
+                    ctx.arc(obj.x + h * 0.5, startY - h * 0.55, h * 0.07, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            });
+
+            // 6. RENDERIZADO DE LAS NUEVAS PLATAFORMAS FLOTANTES CON POTENCIADORES
+            platforms.forEach(plat => {
+                const blockSize = 32; // Bloques de 32x32px
+                const numBlocks = Math.ceil(plat.width / blockSize);
+                for (let i = 0; i < numBlocks; i++) {
+                    const blockX = plat.x + i * blockSize;
+                    
+                    if (i === plat.powerupIndex) {
+                        // Dibujar el bloque central como Bloque de Interrogación "?"
+                        drawPixelSprite(BLOCK_QUEST, blockX, plat.y, false, 2);
+                        // Dibujar el Champiñón (Mushroom) decorativo flotando elegantemente encima del bloque
+                        drawPixelSprite(MUSHROOM_SPRITE, blockX + 4, plat.y - 26, false, 1.5);
+                    } else {
+                        // Bloques de Ladrillo normales para el resto de la plataforma
+                        drawPixelSprite(BLOCK_BRICK, blockX, plat.y, false, 2);
+                    }
+                }
+            });
+
+            // 8. Dibujar Suelo de Ladrillos
+            const tileSize = 40;
+            const bricksRows = 2;
+            for (let x = 0; x < canvas.width; x += tileSize) {
+                for (let r = 0; r < bricksRows; r++) {
+                    const y = groundY + r * (tileSize / 2);
+                    ctx.fillStyle = '#C84C0C';
+                    ctx.fillRect(x, y, tileSize, tileSize / 2);
+                    ctx.strokeStyle = '#000000';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(x, y, tileSize, tileSize / 2);
+                    ctx.fillStyle = '#FC9C5C';
+                    ctx.fillRect(x + 2, y + 2, tileSize - 4, 3);
+                }
+            }
+
+            // 9. Dibujar partículas
+            mario.dustParticles.forEach(p => {
+                ctx.fillStyle = `rgba(255, 255, 255, ${p.alpha})`;
+                ctx.fillRect(p.x, p.y, p.size, p.size);
+            });
+
+            coinEffects.forEach(p => {
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, p.size, p.size);
+            });
+
+            // 10. Dibujar Mario (Utiliza tu imagen personalizada cargada)
+            let currentMarioSprite = MARIO_RUN1;
+            if (mario.isJumping) {
+                currentMarioSprite = MARIO_JUMP;
+            } else if (mario.isDucking) {
+                currentMarioSprite = MARIO_DUCK;
+            } else {
+                currentMarioSprite = mario.runFrame === 0 ? MARIO_RUN1 : MARIO_RUN2;
+            }
+            
+            const renderY = mario.y;
+
+            if (invincibilityFrames === 0 || Math.floor(invincibilityFrames / 4) % 2 === 0) {
+                if (marioImgLoaded) {
+                    // Renderizamos tu imagen personalizada en el canvas
+                    ctx.drawImage(marioImg, mario.x, renderY, mario.width, mario.height);
+                } else {
+                    // Fallback retro pixelado si la imagen no se ha descargado aún
+                    drawPixelSprite(currentMarioSprite, mario.x, renderY);
+                }
+            }
+
+            // 11. Dibujar Conchas (Obstáculos)
+            obstacles.forEach(obs => {
+                let currentShellSprite = SHELL_GREEN;
+                if (obs.type === 'red') {
+                    currentShellSprite = SHELL_RED;
+                } else if (obs.type === 'blue') {
+                    currentShellSprite = SHELL_BLUE;
+                }
+                drawPixelSprite(currentShellSprite, obs.x, obs.y);
+            });
+
+            // 12. Filtro oscuro de Pausa
+            if (isPaused) {
+                ctx.fillStyle = 'rgba(0,0,0,0.5)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#FFFFFF';
+                ctx.font = '20px "Press Start 2P"';
+                ctx.textAlign = 'center';
+                ctx.fillText('PAUSED', canvas.width / 2, canvas.height / 2);
+            }
+        }
+
+        /* --- CONTROL DE ESTADOS DE JUEGO --- */
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function startGame() {
+            initAudio();
+            document.getElementById('gameOverlay').classList.add('hidden');
+            document.getElementById('scoreLabel').classList.remove('score-blink');
+            document.getElementById('worldChangeBanner').classList.add('hidden');
+
+            score = 0;
+            lives = 3;
+            invincibilityFrames = 0;
+            lastMilestone = 0;
+            currentWorldId = 0;
+            isPaused = false;
+
+            document.getElementById('livesLabel').innerText = `LIVES: x${lives}`;
+            document.getElementById('worldIndicator').innerText = "MUNDO 1-1";
+            document.getElementById('pauseButton').innerHTML = `<span class="text-yellow-400 font-bold">||</span> PAUSE`;
+
+            obstacles = [];
+            initBackgrounds();
+
+            mario.y = groundY - marioSize;
+            mario.vy = 0;
+            mario.isJumping = false;
+            mario.isDoubleJumping = false;
+            mario.isDucking = false;
+            mario.height = marioSize;
+            mario.onPlatform = null;
+            
+            baseSpeed = 5.2;
+            speedMultiplier = 1;
+            obstacleTimer = 0;
+            platformTimer = 0;
+            gameOver = false;
+            gameRunning = true;
+        }
+
+        function endGame() {
+            gameOver = true;
+            gameRunning = false;
+            playHurtSound();
+
+            const finalScore = Math.floor(score);
+            if (finalScore > highScore) {
+                highScore = finalScore;
+                localStorage.setItem('marioRunner_highscore', highScore);
+                document.getElementById('highScoreLabel').innerText = String(highScore).padStart(6, '0');
+            }
+
+            document.getElementById('overlayTitle').innerText = "GAME OVER";
+            document.getElementById('overlayInstructions').innerHTML = `
+                Tu puntuación final: <strong class="text-yellow-400 text-lg">${finalScore}</strong><br><br>
+                Presiona el botón para volver a intentar.
+            `;
+            document.getElementById('startButton').innerText = "REINTENTAR";
+            document.getElementById('gameOverlay').classList.remove('hidden');
+        }
+
+        document.getElementById('startButton').addEventListener('click', startGame);
+
+        draw();
+        gameLoop();
+    </script>
+</body>
+</html>
